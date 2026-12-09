@@ -43,6 +43,7 @@ export interface KoopaComp extends EnemyComp {
 }
 
 function koopa(): KoopaComp {
+   const bounceVelocity = -210 * scale;
    let _state: KoopaState = KOOPA_STATE.WALK;
    let actingPlayer: Char;
    let hitCount = 0;
@@ -50,6 +51,7 @@ function koopa(): KoopaComp {
    let origDir: Dir = 0;
    let origAvoidCliff = false;
    let origPatrolling = false;
+   let origGravityScale = 1;
    let stomped = false;
    let stompTimer = 0;
    let waitTimer = 0;
@@ -60,6 +62,9 @@ function koopa(): KoopaComp {
          origPatrolling = this.enablePatrolling;
          origSpeed = this.speed;
          origDir = this.dir;
+         this.onGround(() => {
+            if (this.state === KOOPA_STATE.FLY && !this.isFrozen) this.vel.y = bounceVelocity;
+         });
          this.onHeadbutted(this.die);
          this.onCollide('die', () => this.destroy());
          this.onCollide('player', (player, col) => {
@@ -97,6 +102,12 @@ function koopa(): KoopaComp {
          this.setState(val);
       },
       setState(this: Koopa, newState: KoopaState) {
+         if (_state !== KOOPA_STATE.FLY && newState === KOOPA_STATE.FLY) {
+            origGravityScale = this.gravityScale;
+            this.gravityScale = 0.5;
+         } else if (_state === KOOPA_STATE.FLY && newState !== KOOPA_STATE.FLY) {
+            this.gravityScale = origGravityScale;
+         }
          _state = newState;
          if (newState === KOOPA_STATE.FLY) {
             this.tag(KOOPA_WINGS_ENEMY_TAG);
@@ -183,7 +194,12 @@ function koopa(): KoopaComp {
       },
       fixedUpdate(this: Koopa) {
          if (this.isFrozen) return;
-         // TODO: Handle when state is FLY, so that Koopa bounces up and down while trying to fly.
+         if (this.state === KOOPA_STATE.FLY) {
+            const platform = this.curPlatform();
+            // The body can remain grounded briefly after leaving the platform.
+            this.enabled = origAvoidCliff && !!platform && this.isColliding(platform);
+            if (this.isGrounded() && this.vel.y >= 0) this.vel.y = bounceVelocity;
+         }
          // TODO: Handle allowing player to pick up and carry/throw the shell.
          // TODO: Handle catching a "dead" shell and holding it.
          // Keep "stomped" state for a fraction, which protects the player from getting hurt while still
